@@ -219,7 +219,7 @@
               <span id="nurse-clinic-location-sub" class="text-[11px] font-semibold text-sky-800 hidden"></span>
             </div>
 
-            <!-- Show Products Toggle & Immunizers Guide Buttons -->
+            <!-- Show Products Toggle & Vaxxy-Pal Link Buttons -->
             <div class="flex flex-wrap items-end gap-2">
               <button type="button" id="toggle-products-btn" onclick="toggleNurseProducts()" class="px-4 py-2.5 bg-gray-900 hover:bg-black text-white font-bold text-xs rounded-xl transition shadow-sm flex items-center gap-2">
                 <span>💉</span>
@@ -512,7 +512,7 @@
           <!-- Zone -->
           <div>
             <label for="setupZone" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Zone</label>
-            <select id="setupZone" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl font-black text-sm focus:outline-none focus:ring-2 focus:ring-black">
+            <select id="setupZone" onchange="markSetupDirty()" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl font-black text-sm focus:outline-none focus:ring-2 focus:ring-black">
               <option value="">-- Select Zone --</option>
               <option value="WZ">WZ</option>
               <option value="CZ">CZ</option>
@@ -524,7 +524,7 @@
           <!-- CanImmunize Number -->
           <div>
             <label for="setupCanimmsNum" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">CanImmunize #</label>
-            <select id="setupCanimmsNum" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl font-black text-sm focus:outline-none focus:ring-2 focus:ring-black">
+            <select id="setupCanimmsNum" onchange="markSetupDirty()" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl font-black text-sm focus:outline-none focus:ring-2 focus:ring-black">
               <option value="">-- Select # --</option>
               <option value="01">01</option>
               <option value="02">02</option>
@@ -541,7 +541,7 @@
           <!-- Day of Week -->
           <div>
             <label for="setupDayOfWeek" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Day of Week</label>
-            <select id="setupDayOfWeek" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl font-black text-sm focus:outline-none focus:ring-2 focus:ring-black">
+            <select id="setupDayOfWeek" onchange="markSetupDirty()" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl font-black text-sm focus:outline-none focus:ring-2 focus:ring-black">
               <option value="">-- Select Day --</option>
               <option value="Monday">Monday</option>
               <option value="Tuesday">Tuesday</option>
@@ -556,13 +556,13 @@
           <!-- Location -->
           <div>
             <label for="setupLocation" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Location</label>
-            <input type="text" id="setupLocation" placeholder="e.g. Town or Venue Name" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl font-bold text-sm focus:outline-none focus:ring-2 focus:ring-black" />
+            <input type="text" id="setupLocation" oninput="markSetupDirty()" placeholder="e.g. Town or Venue Name" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl font-bold text-sm focus:outline-none focus:ring-2 focus:ring-black" />
           </div>
 
           <!-- Report Recipient Email -->
           <div>
             <label for="setupReportEmail" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Charge Email</label>
-            <input type="email" id="setupReportEmail" placeholder="your.name@nshealth.ca" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl font-bold text-sm focus:outline-none focus:ring-2 focus:ring-black" />
+            <input type="email" id="setupReportEmail" oninput="markSetupDirty()" placeholder="your.name@nshealth.ca" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl font-bold text-sm focus:outline-none focus:ring-2 focus:ring-black" />
           </div>
         </div>
 
@@ -814,6 +814,10 @@
             <li class="flex items-start space-x-2">
               <span class="text-black font-bold">•</span>
               <span>Added live "Patient can leave at:" AM/PM discharge time calculation on Nurse Station patient cards based on the selected recovery period, plus a "Deferred" option under "Could not vaccinate". *Feedback from team ❤️ </span>
+            </li>
+            <li class="flex items-start space-x-2">
+              <span class="text-black font-bold">•</span>
+              <span>Fixed background polling overwrite bug on the Daily Clinic &amp; CanImms Setup form so unsaved entries stay intact while filling out the fields.</span>
             </li>
           </ul>
         </div>
@@ -1192,6 +1196,7 @@
     let latestQueueData = [];
     let latestClinicSetup = { canimmsZone: "", canimmsNumber: "", dayOfWeek: "", clinicLocation: "", reportEmail: "", lots: {} };
     let hasHydratedAdminSetup = false; // Prevents background polling from overwriting unsaved Admin setup edits
+    let isSetupDirty = false; // Locks Admin setup fields from being overwritten by polling until saved or reset
     let isNurseProductsOpen = false;
     let autoDischargedTickets = new Set(); // Prevents duplicate auto-discharge calls
     let selectedRecoveryTicket = null; // Holds ticket selected via tap-to-seat pill or Move button
@@ -1201,6 +1206,10 @@
     const ADMIN_PIN = "9999"; // Default PIN for Clinic Lead Interface
     const STAFF_PIN = "5050"; // Default PIN for Staff Session Access
     const GAP_GRACE_PERIOD_MS = 5 * 60 * 1000; // 5-minute buffer before flagging a missing number
+
+    function markSetupDirty() {
+      isSetupDirty = true;
+    }
 
     async function postToApi(payload) {
       const res = await fetch(API_URL, {
@@ -1234,16 +1243,13 @@
 
     function extractGs1LotNumber(rawText) {
       let cleaned = String(rawText || '').trim();
-      // Strip Symbology Identifier prefix (e.g. ]d2 for GS1 DataMatrix)
       cleaned = cleaned.replace(/^\][A-Za-z0-9]{2}/, '');
 
-      // 1. Check parenthesized human-readable GS1 format: e.g. (01)00300065010101(17)270831(10)AB1234
       const parenMatch = cleaned.match(/\(10\)([^\(\)\x1d]+)/);
       if (parenMatch && parenMatch[1]) {
         return parenMatch[1].trim();
       }
 
-      // 2. Parse raw unformatted GS1 element string (FNC1 = ASCII 29 / \x1d)
       let pos = 0;
       while (pos < cleaned.length) {
         if (cleaned.charCodeAt(pos) === 29) {
@@ -1270,7 +1276,6 @@
         }
       }
 
-      // 3. Fallback: strip control chars and return raw code if non-GS1 barcode
       return cleaned.replace(/[\x00-\x1f]/g, '').trim();
     }
 
@@ -1280,18 +1285,15 @@
         .replace(/[|]/g, 'I')
         .replace(/\r/g, '\n');
 
-      // 1. Look for explicit LOT labels (e.g., "LOT: AB1234", "LOT NO. 3B012A", "L/N: XY99")
       const labelRegex = /(?:LOT(?:\s*(?:NO|NUMBER|#))?|L\/N|BATCH)\s*[:.\-#]?\s*([A-Z0-9]{4,14})/g;
       let match;
       while ((match = labelRegex.exec(normalized)) !== null) {
         const candidate = match[1].trim();
-        // Skip date-like strings (e.g. 20270831)
         if (!/^(202\d|203\d)\d{4}$/.test(candidate)) {
           return candidate;
         }
       }
 
-      // 2. Fallback: look for standalone alphanumeric tokens (4-12 chars with at least 1 letter and 1 digit)
       const tokens = normalized.split(/[\s,;:()\[\]]+/).filter(Boolean);
       const ignoredWords = new Set(['EXP', 'EXPIRY', 'DATE', 'DOSE', 'DOSES', 'DIN', 'GTIN', 'NDC', 'SN', 'SERIAL', 'MFG', 'USE', 'BEFORE', 'STORE']);
       for (const tok of tokens) {
@@ -1307,6 +1309,7 @@
 
     function applyScannedLotToTarget(lotNumber) {
       if (!lotNumber || !scannerTargetVaccine) return;
+      isSetupDirty = true;
       const targetInput = Array.from(document.querySelectorAll('[data-vaccine-lot]'))
         .find(el => el.getAttribute('data-vaccine-lot') === scannerTargetVaccine);
       if (targetInput) {
@@ -1340,7 +1343,6 @@
       }
 
       try {
-        // Capture high-resolution snapshot from active video stream
         const canvas = document.createElement('canvas');
         canvas.width = videoEl.videoWidth;
         canvas.height = videoEl.videoHeight;
@@ -1422,9 +1424,7 @@
             }
             closeLotScanner();
           },
-          () => {
-            // Ignore per-frame decode misses while scanning
-          }
+          () => {}
         );
 
         if (statusText) {
@@ -1445,9 +1445,7 @@
             await html5QrScanner.stop();
           }
           html5QrScanner.clear();
-        } catch (e) {
-          // Ignore cleanup errors
-        }
+        } catch (e) {}
         html5QrScanner = null;
       }
     }
@@ -1475,6 +1473,7 @@
                 <input
                   type="text"
                   data-vaccine-lot="${escapeHtml(vax)}"
+                  oninput="markSetupDirty()"
                   value="${escapeHtml(val)}"
                   placeholder="Enter lot #"
                   class="w-36 sm:w-44 px-2.5 py-1.5 bg-gray-50 border border-gray-300 rounded-lg font-mono font-bold text-xs text-black focus:outline-none focus:ring-2 focus:ring-black transition"
@@ -1546,6 +1545,7 @@
       const readonlyContainer = document.getElementById('vaccine-config-readonly-container');
 
       if (isChecked) {
+        isSetupDirty = true;
         buildEditableVaccineTable(latestClinicSetup.lots || {});
         if (editContainer) editContainer.classList.remove('hidden');
         if (readonlyContainer) readonlyContainer.classList.add('hidden');
@@ -1587,12 +1587,7 @@
       if (!zoneEl || !numEl || !dayEl || !locEl) return;
 
       const isEditingVaccines = document.getElementById('configureVaccinesCheck')?.checked;
-      const adminScreen = document.getElementById('screen-admin');
-      const activeEl = document.activeElement;
-      const isInteractingWithSetup = adminScreen && activeEl && adminScreen.contains(activeEl) &&
-        ['setupZone', 'setupCanimmsNum', 'setupDayOfWeek', 'setupLocation', 'setupReportEmail'].includes(activeEl.id);
-
-      if (!force && (hasHydratedAdminSetup && (isEditingVaccines || isInteractingWithSetup))) {
+      if (!force && (isSetupDirty || isEditingVaccines)) {
         return;
       }
 
@@ -1610,6 +1605,7 @@
     }
 
     function clearLocalClinicSetupUI() {
+      isSetupDirty = false;
       latestClinicSetup = {
         canimmsZone: "",
         canimmsNumber: "",
@@ -1663,6 +1659,8 @@
           reportEmail: reportEmail,
           lots: lotsPayload
         });
+
+        isSetupDirty = false;
 
         if (result && result.setup) {
           latestClinicSetup = result.setup;
@@ -2157,7 +2155,7 @@
         if (adminScreen) adminScreen.classList.remove('hidden');
         if (tabAdmin) tabAdmin.className = activeStyle;
         if (topHeader) topHeader.classList.remove('hidden');
-        hydrateAdminSetupUI(true);
+        hydrateAdminSetupUI(false);
         fetchQueue();
       }
 
